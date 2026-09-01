@@ -1,0 +1,83 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.app-shell {
+  padding: 12px;
+}
+@media (min-width: 640px) {
+  .app-shell { padding: 20px; }
+}
+@media (min-width: 1000px) {
+  .app-shell { padding: 24px 32px; }
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.theme-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.field-card {
+  flex: 1 1 190px;
+  min-width: 190px;
+}
+@media (max-width: 480px) {
+  .field-card { flex-basis: 100%; min-width: 100%; }
+}
+
+.day-card {
+  flex: 1 1 205px;
+  min-width: 205px;
+}
+@media (max-width: 480px) {
+  .day-card { flex-basis: 78vw; min-width: 78vw; }
+}
+
+.overall-progress-inner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.bar-chart-box {
+  flex: 3 1 320px;
+  min-width: 0;
+  height: 190px;
+}
+
+.donut-box {
+  flex: 0 0 auto;
+}
+
+.habit-table-wrap {
+  overflow-x: auto;
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white !important; }
+}

@@ -1,5 +1,5 @@
-import type { Day, Habit, HabitCompletion, Task, ThemeTokens, ThemeName, TrackerStorage, WeekData } from "../types/tracker";
-import { DAY_NAMES, addDays, parseISO, toDisplay } from "../utils/dates";
+import type { HabitCompletion, ThemeName, ThemeTokens, TrackerData, WeekData } from "../types/tracker";
+import { newId } from "../utils/ids";
 
 export const THEMES: Record<ThemeName, ThemeTokens> = {
   green: {
@@ -16,6 +16,7 @@ export const THEMES: Record<ThemeName, ThemeTokens> = {
     subtext: "#66755d",
     border: "#dbe9d2",
     track: "#e7f1e0",
+    habit: "#3b6fb6",
   },
   pink: {
     label: "Pink",
@@ -31,6 +32,7 @@ export const THEMES: Record<ThemeName, ThemeTokens> = {
     subtext: "#916773",
     border: "#f2d7e0",
     track: "#fbe7ee",
+    habit: "#5b6fc0",
   },
   black: {
     label: "Black",
@@ -46,6 +48,7 @@ export const THEMES: Record<ThemeName, ThemeTokens> = {
     subtext: "#6b6b6b",
     border: "#e2e2e2",
     track: "#ececec",
+    habit: "#d9822b",
   },
   blue: {
     label: "Blue",
@@ -61,6 +64,7 @@ export const THEMES: Record<ThemeName, ThemeTokens> = {
     subtext: "#5c7488",
     border: "#d7e6f2",
     track: "#e6f0f8",
+    habit: "#d9822b",
   },
   sand: {
     label: "Sand",
@@ -76,6 +80,7 @@ export const THEMES: Record<ThemeName, ThemeTokens> = {
     subtext: "#8a7452",
     border: "#ecdfc7",
     track: "#f2e8d6",
+    habit: "#2a78d6",
   },
   lavender: {
     label: "Lavender",
@@ -91,95 +96,57 @@ export const THEMES: Record<ThemeName, ThemeTokens> = {
     subtext: "#7c6a92",
     border: "#e5daf2",
     track: "#ede4f7",
+    habit: "#008f6b",
   },
 };
 
-export const DEFAULT_HABITS: Habit[] = [
-  { id: "h1", name: "Wake up at 6:30" },
-  { id: "h2", name: "Drink 2L of water" },
-  { id: "h3", name: "Cold shower" },
-  { id: "h4", name: "Gym" },
-  { id: "h5", name: "Reading 10 pages" },
-  { id: "h6", name: "Budget tracking" },
-  { id: "h7", name: "Studying" },
-  { id: "h8", name: "Meditation" },
-  { id: "h9", name: "No vape" },
-];
+const SAMPLE_HABITS = ["Wake up at 6:30", "Drink 2L of water", "Cold shower", "Gym", "Reading 10 pages", "Budget tracking", "Studying", "Meditation"];
 
-export const DEMO_HABIT_COMPLETION: HabitCompletion = {
-  h1: [false, true, false, false, false, false, false],
-  h2: [true, true, true, true, true, false, true],
-  h3: [true, false, true, false, true, false, true],
-  h4: [false, true, true, false, true, false, true],
-  h5: [true, false, true, false, false, true, false],
-  h6: [true, true, false, true, false, true, false],
-  h7: [false, true, false, false, true, false, false],
-  h8: [true, true, true, false, true, true, true],
-  h9: [true, false, true, true, false, true, false],
+const DEMO_HABIT_COMPLETION: HabitCompletion = {
+  "sample-h1": [false, true, false, false, false, false, false],
+  "sample-h2": [true, true, true, true, true, false, true],
+  "sample-h3": [true, false, true, false, true, false, true],
+  "sample-h4": [false, true, true, false, true, false, true],
+  "sample-h5": [true, false, true, false, false, true, false],
+  "sample-h6": [true, true, false, true, false, true, false],
+  "sample-h7": [false, true, false, false, true, false, false],
+  "sample-h8": [true, true, true, false, true, true, true],
 };
 
-export const DEMO_MONDAY_KEY = "2025-12-22";
-
-function task(id: string, title: string, completed: boolean): Task {
-  return { id, title, completed };
-}
-
 const DEMO_TASK_LISTS: [string, boolean][][] = [
-  [["Check email", false], ["Grocery shopping", false], ["Weekly budget planning", false], ["Meet up with friends", true], ["Create an IG story", true], ["Post TikTok video", true], ["Delivery pickup", true], ["Kiss my boyfriend", false]],
+  [["Check email", false], ["Grocery shopping", false], ["Weekly budget planning", false], ["Meet up with friends", true], ["Create an IG story", true], ["Post TikTok video", true], ["Delivery pickup", true]],
   [["Clean kitchen", true], ["Piano practice", true], ["Vacuum the house", true], ["Meet up with friends", true], ["Create an IG story", true], ["Research flight deals", true], ["Therapy session", true], ["Grocery shopping", true], ["Vacuum the house", true], ["Meet up with friends", true]],
-  [["Gym workout", false], ["Project progress analysis", true], ["Laundry", false], ["Meet up with friends", false], ["Create an IG story", false], ["Research flight deals", true], ["Therapy session", false], ["Delivery pickup", true], ["Kiss my boyfriend", false]],
-  [["Meal preparation", false], ["Grocery shopping", false], ["Study for next week's exam", false], ["Meet up with friends", false], ["Create an IG story", false], ["Research flight deals", true], ["Delivery pickup", false], ["Kiss my boyfriend", false], ["Bake a cake", false]],
-  [["Yoga session", false], ["Coffee with management", false], ["Read industry news", false], ["Meet up with friends", true], ["Create an IG story", true], ["Research flight deals", true], ["Therapy session", true], ["Delivery pickup", true], ["Kiss my boyfriend", true], ["Post TikTok video", false]],
+  [["Gym workout", false], ["Project progress analysis", true], ["Laundry", false], ["Meet up with friends", false], ["Create an IG story", false], ["Research flight deals", true], ["Therapy session", false], ["Delivery pickup", true]],
+  [["Meal preparation", false], ["Grocery shopping", false], ["Study for next week's exam", false], ["Meet up with friends", false], ["Create an IG story", false], ["Research flight deals", true], ["Delivery pickup", false], ["Bake a cake", false]],
+  [["Yoga session", false], ["Coffee with management", false], ["Read industry news", false], ["Meet up with friends", true], ["Create an IG story", true], ["Research flight deals", true], ["Therapy session", true], ["Delivery pickup", true], ["Post TikTok video", false]],
   [["Pay electricity bill", false], ["Grocery shopping", false], ["Vacuum the house", false], ["Meet up with friends", true], ["Create an IG story", false], ["Research flight deals", false], ["Therapy session", true], ["Delivery pickup", true], ["Post TikTok video", true]],
-  [["Learn SEO basics", true], ["Bike trip", true], ["Laundry", true], ["Meet up with friends", true], ["Create an IG story", true], ["Post TikTok video", true], ["Delivery pickup", true], ["Kiss my boyfriend", true], ["Vacuum the house", true]],
+  [["Learn SEO basics", true], ["Bike trip", true], ["Laundry", true], ["Meet up with friends", true], ["Create an IG story", true], ["Post TikTok video", true], ["Delivery pickup", true], ["Vacuum the house", true]],
 ];
 
-function buildDemoDays(): Day[] {
-  const monday = parseISO(DEMO_MONDAY_KEY);
-  return DAY_NAMES.map((name, i) => ({
-    id: `d${i}`,
-    dayName: name,
-    date: toDisplay(addDays(monday, i)),
-    tasks: DEMO_TASK_LISTS[i].map(([title, done], idx) => task(`d${i}-t${idx}`, title, done)),
-  }));
-}
-
-export function makeEmptyDays(mondayDate: Date): Day[] {
-  return DAY_NAMES.map((name, i) => ({
-    id: `d${i}`,
-    dayName: name,
-    date: toDisplay(addDays(mondayDate, i)),
-    tasks: [],
-  }));
-}
-
 export function makeWeek(key: string): WeekData {
-  if (key === DEMO_MONDAY_KEY) {
-    return {
-      weekStart: key,
-      weeklyFocus: "Friday's presentation",
-      reward: "New hoodie",
-      affirmation: "One step at a time.",
-      days: buildDemoDays(),
-      habitCompletion: DEMO_HABIT_COMPLETION,
-    };
-  }
   return {
     weekStart: key,
     weeklyFocus: "",
     reward: "",
     affirmation: "",
-    days: makeEmptyDays(parseISO(key)),
+    tasks: Array.from({ length: 7 }, () => []),
     habitCompletion: {},
   };
 }
 
-export function buildDefaultStorage(): TrackerStorage {
+/** Sample data for new accounts, placed in the given (current) week. */
+export function buildSampleData(weekKey: string): TrackerData {
   return {
-    version: 1,
-    theme: "green",
-    autoSave: true,
-    habits: DEFAULT_HABITS,
-    weeks: { [DEMO_MONDAY_KEY]: makeWeek(DEMO_MONDAY_KEY) },
+    habits: SAMPLE_HABITS.map((name, i) => ({ id: `sample-h${i + 1}`, name, startWeek: weekKey })),
+    weeks: {
+      [weekKey]: {
+        weekStart: weekKey,
+        weeklyFocus: "Friday's presentation",
+        reward: "New hoodie",
+        affirmation: "One step at a time.",
+        tasks: DEMO_TASK_LISTS.map((list) => list.map(([title, completed]) => ({ id: newId(), title, completed }))),
+        habitCompletion: structuredClone(DEMO_HABIT_COMPLETION),
+      },
+    },
   };
 }

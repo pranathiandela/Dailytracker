@@ -1,10 +1,14 @@
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid } from "recharts";
 import { ProgressRing } from "./Shared";
-import { useWeek } from "../hooks/useWeek";
+import { useTracker } from "../context/TrackerContext";
+import { getDayStats } from "../utils/calculations";
+import { DAY_NAMES } from "../utils/dates";
 import type { ThemeTokens } from "../types/tracker";
 
 export function OverallProgress({ theme }: { theme: ThemeTokens }) {
-  const { stats, chartData } = useWeek();
+  const { currentWeek } = useTracker();
+  const stats = getDayStats(currentWeek.tasks.flat());
+  const chartData = currentWeek.tasks.map((list, i) => ({ name: DAY_NAMES[i].slice(0, 3), completed: getDayStats(list).completed }));
 
   return (
     <div className="rounded-lg p-3" style={{ background: theme.surface, border: `1px solid ${theme.border}`, width: "100%" }}>
@@ -19,7 +23,7 @@ export function OverallProgress({ theme }: { theme: ThemeTokens }) {
               <XAxis dataKey="name" tick={{ fontSize: 11, fill: theme.subtext }} axisLine={{ stroke: theme.border }} tickLine={false} />
               <YAxis tick={{ fontSize: 11, fill: theme.subtext }} axisLine={false} tickLine={false} allowDecimals={false} />
               <Tooltip contentStyle={{ fontSize: 12 }} />
-              <Bar dataKey="completed" name="Tasks done" fill={theme.accent} radius={[4, 4, 0, 0]} />
+              <Bar dataKey="completed" name="Tasks done" fill={theme.accent} radius={[4, 4, 0, 0]} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </div>

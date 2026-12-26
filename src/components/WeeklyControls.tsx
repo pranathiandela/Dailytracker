@@ -6,18 +6,17 @@ import { useTracker } from "../context/TrackerContext";
 import type { ThemeTokens } from "../types/tracker";
 
 export function WeeklyControls({ theme, showToast }: { theme: ThemeTokens; showToast: (msg: string) => void }) {
-  const { currentWeekKey, currentWeek, goToMonday, setWeeklyFocus, setReward, setAffirmation, clearCurrentWeek, saveNow } = useTracker();
+  const { weekKey, currentWeek, goToDate, setWeekField, clearCurrentWeek, saveNow } = useTracker();
   const [confirmClear, setConfirmClear] = useState(false);
 
   function onPickDate(e: React.ChangeEvent<HTMLInputElement>) {
     if (!e.target.value) return;
     const [y, m, d] = e.target.value.split("-").map(Number);
-    goToMonday(new Date(y, m - 1, d));
+    goToDate(new Date(y, m - 1, d));
   }
 
-  function handleSave() {
-    saveNow();
-    showToast("Saved ✓");
+  async function handleSave() {
+    showToast((await saveNow()) ? "Saved ✓" : "Couldn't save. Check your connection.");
   }
 
   function handleClear() {
@@ -33,9 +32,9 @@ export function WeeklyControls({ theme, showToast }: { theme: ThemeTokens; showT
         </label>
         <input
           id="week-start-input"
-          key={currentWeekKey}
+          key={weekKey}
           type="date"
-          defaultValue={currentWeekKey}
+          defaultValue={weekKey}
           onChange={onPickDate}
           className="text-sm rounded-md px-2 py-1.5 outline-none"
           style={{ border: `1px solid ${theme.border}`, color: theme.text, background: theme.surface }}
@@ -54,9 +53,9 @@ export function WeeklyControls({ theme, showToast }: { theme: ThemeTokens; showT
         </div>
       </div>
 
-      <Field label="Weekly focus" icon={Target} value={currentWeek.weeklyFocus} onChange={setWeeklyFocus} theme={theme} placeholder="e.g. Friday's presentation" />
-      <Field label="Reward" icon={Gift} value={currentWeek.reward} onChange={setReward} theme={theme} placeholder="e.g. New hoodie" />
-      <Field label="Affirmation" icon={Sparkles} value={currentWeek.affirmation} onChange={setAffirmation} theme={theme} placeholder="e.g. One step at a time." />
+      <Field label="Weekly focus" icon={Target} value={currentWeek.weeklyFocus} onChange={(v) => setWeekField("weeklyFocus", v)} theme={theme} placeholder="e.g. Friday's presentation" />
+      <Field label="Reward" icon={Gift} value={currentWeek.reward} onChange={(v) => setWeekField("reward", v)} theme={theme} placeholder="e.g. New hoodie" />
+      <Field label="Affirmation" icon={Sparkles} value={currentWeek.affirmation} onChange={(v) => setWeekField("affirmation", v)} theme={theme} placeholder="e.g. One step at a time." />
 
       {confirmClear && (
         <ConfirmModal

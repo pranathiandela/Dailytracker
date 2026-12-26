@@ -27,7 +27,7 @@ export function DayCard({ theme, day }: { theme: ThemeTokens; day: Day }) {
       <div className="px-3 pt-2 text-[11px] font-semibold" style={{ color: theme.subtext }}>
         Tasks
       </div>
-      <div className="px-3 py-1 flex-1 overflow-y-auto" style={{ maxHeight: 260 }}>
+      <div className="day-list px-3 py-1 flex-1 overflow-y-auto" style={{ maxHeight: 260 }}>
         {day.tasks.length === 0 ? (
           <p className="text-xs italic py-2" style={{ color: theme.subtext }}>
             No tasks yet.
@@ -39,7 +39,7 @@ export function DayCard({ theme, day }: { theme: ThemeTokens; day: Day }) {
                 type="checkbox"
                 checked={t.completed}
                 aria-label={t.title}
-                onChange={() => toggleTask(day.id, t.id)}
+                onChange={() => toggleTask(day.index, t.id)}
                 style={{ accentColor: theme.accent, width: 15, height: 15, flexShrink: 0 }}
               />
               <span
@@ -100,7 +100,7 @@ export function DayCard({ theme, day }: { theme: ThemeTokens; day: Day }) {
           label="Task name"
           theme={theme}
           confirmLabel="Add"
-          onSubmit={(title) => addTask(day.id, title)}
+          onSubmit={(title) => addTask(day.index, title)}
           onClose={() => setModal(null)}
         />
       )}
@@ -111,7 +111,7 @@ export function DayCard({ theme, day }: { theme: ThemeTokens; day: Day }) {
           theme={theme}
           initialValue={modal.title}
           confirmLabel="Save"
-          onSubmit={(title) => updateTask(day.id, modal.id, title)}
+          onSubmit={(title) => updateTask(day.index, modal.id, title)}
           onClose={() => setModal(null)}
         />
       )}
@@ -121,7 +121,7 @@ export function DayCard({ theme, day }: { theme: ThemeTokens; day: Day }) {
           theme={theme}
           confirmLabel="Delete"
           message={`Delete "${modal.title}"?`}
-          onConfirm={() => deleteTask(day.id, modal.id)}
+          onConfirm={() => deleteTask(day.index, modal.id)}
           onClose={() => setModal(null)}
         />
       )}

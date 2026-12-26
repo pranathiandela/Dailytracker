@@ -5,22 +5,43 @@ import { THEMES } from "../data/defaults";
 import { useTracker } from "../context/TrackerContext";
 import type { ThemeTokens, ThemeName } from "../types/tracker";
 
+type Pending = { title: string; message: string; label: string; run: () => Promise<void> } | null;
+
 export function SettingsPanel({ theme, onClose }: { theme: ThemeTokens; onClose: () => void }) {
   const tracker = useTracker();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [importError, setImportError] = useState("");
+  const [pending, setPending] = useState<Pending>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const autoSave = tracker.profile!.autoSave;
+
+  async function perform(run: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    try {
+      await run();
+    } catch (e) {
+      setError(`That didn't work: ${(e as Error).message}`);
+    }
+    setBusy(false);
+  }
 
   async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      await tracker.importData(file);
-      setImportError("");
-    } catch {
-      setImportError("That file doesn't look like valid tracker data.");
-    }
     e.target.value = "";
+    if (!file) return;
+    setError("");
+    try {
+      const next = await tracker.readImport(file);
+      setPending({
+        title: "Import data",
+        label: "Replace my data",
+        message: `This replaces ALL your current data with ${Object.keys(next.weeks).length} week(s) and ${next.habits.length} habit(s) from the file.`,
+        run: () => tracker.replaceEverything(next),
+      });
+    } catch {
+      setError("That file doesn't look like valid tracker data. Nothing was changed.");
+    }
   }
 
   return (
@@ -36,7 +57,7 @@ export function SettingsPanel({ theme, onClose }: { theme: ThemeTokens; onClose:
               onClick={() => tracker.setTheme(key)}
               className="rounded-md py-2 text-xs font-medium flex flex-col items-center gap-1"
               style={{
-                border: tracker.theme === key ? `2px solid ${theme.accent}` : `1px solid ${theme.border}`,
+                border: tracker.profile!.theme === key ? `2px solid ${theme.accent}` : `1px solid ${theme.border}`,
                 background: t.surface,
                 color: t.text,
               }}
@@ -50,7 +71,7 @@ export function SettingsPanel({ theme, onClose }: { theme: ThemeTokens; onClose:
 
       <label className="flex items-center justify-between mb-4 text-sm" style={{ color: theme.text }}>
         Auto-save while editing
-        <input type="checkbox" checked={tracker.autoSave} onChange={(e) => tracker.setAutoSave(e.target.checked)} />
+        <input type="checkbox" checked={autoSave} onChange={(e) => void perform(() => tracker.updateProfile({ autoSave: e.target.checked }))} />
       </label>
 
       <div className="grid grid-cols-2 gap-2 mb-2">
@@ -77,30 +98,39 @@ export function SettingsPanel({ theme, onClose }: { theme: ThemeTokens; onClose:
           <Printer size={14} /> Print week
         </button>
         <button
-          onClick={() => setConfirmReset(true)}
+          disabled={busy}
+          onClick={() => setPending({ title: "Restore sample data", label: "Reset everything", message: "This deletes every week, habit and task in your account and restores the sample data. This can't be undone.", run: tracker.resetToSample })}
           className="flex items-center justify-center gap-1 px-3 py-2 rounded-md text-xs font-medium"
           style={{ border: "1px solid #e0b4b4", color: "#c0392b" }}
         >
-          <RotateCcw size={14} /> Reset all data
+          <RotateCcw size={14} /> Reset to sample
+        </button>
+        <button
+          disabled={busy}
+          onClick={() => setPending({ title: "Start empty", label: "Delete everything", message: "This deletes every week, habit and task in your account. This can't be undone.", run: tracker.startEmpty })}
+          className="col-span-2 px-3 py-2 rounded-md text-xs font-medium"
+          style={{ border: "1px solid #e0b4b4", color: "#c0392b" }}
+        >
+          Delete all data and start empty
         </button>
       </div>
-      {importError ? (
-        <p className="text-xs mt-1" style={{ color: "#c0392b" }}>
-          {importError}
+      {error ? (
+        <p role="alert" className="text-xs mt-1" style={{ color: "#c0392b" }}>
+          {error}
         </p>
       ) : null}
       <p className="text-[11px] mt-2" style={{ color: theme.subtext }}>
-        Data is saved automatically to this browser's local storage.
+        {autoSave ? "Changes are saved to your account automatically." : "Auto-save is off: press Save on the Tracker page to keep changes."}
       </p>
 
-      {confirmReset && (
+      {pending && (
         <ConfirmModal
-          title="Reset all data"
+          title={pending.title}
           theme={theme}
-          confirmLabel="Reset everything"
-          message="This clears every week, habit, and task, and restores the original demo data. This can't be undone."
-          onConfirm={tracker.resetAllData}
-          onClose={() => setConfirmReset(false)}
+          confirmLabel={pending.label}
+          message={pending.message}
+          onConfirm={() => void perform(pending.run)}
+          onClose={() => setPending(null)}
         />
       )}
     </ModalShell>

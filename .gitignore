@@ -2,3 +2,14 @@ node_modules
 dist
 .DS_Store
 *.local
+.env
+.env.local
+
+# TypeScript build artifacts
+*.tsbuildinfo
+# TypeScript build artifacts
+*.tsbuildinfo
+
+# Generated Vite config build artifacts
+/vite.config.js
+/vite.config.d.ts

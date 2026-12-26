@@ -14,6 +14,8 @@ export interface ThemeTokens {
   subtext: string;
   border: string;
   track: string;
+  /** second chart series (habits) */
+  habit: string;
 }
 
 export interface Task {
@@ -23,47 +25,46 @@ export interface Task {
 }
 
 export interface Day {
-  id: string;
-  date: string; // dd.mm.yyyy display string
+  index: number; // 0 = Monday
   dayName: string;
+  date: string; // dd.mm.yyyy
   tasks: Task[];
 }
 
 export interface Habit {
   id: string;
   name: string;
+  /** Monday (yyyy-mm-dd) of the week the habit was created */
+  startWeek: string;
 }
 
-/** Per-week checkbox state for a habit, keyed by habit id -> 7 booleans (Mon..Sun) */
+/** habit id -> 7 booleans (Mon..Sun) */
 export type HabitCompletion = Record<string, boolean[]>;
 
 export interface WeekData {
-  weekStart: string; // ISO date (Monday), e.g. "2026-08-24"
+  weekStart: string;
   weeklyFocus: string;
   reward: string;
   affirmation: string;
-  days: Day[];
+  tasks: Task[][]; // 7 lists, Mon..Sun
   habitCompletion: HabitCompletion;
 }
 
-export interface TrackerStorage {
-  version: number;
-  theme: ThemeName;
-  autoSave: boolean;
+export interface TrackerData {
   habits: Habit[];
   weeks: Record<string, WeekData>;
+}
+
+export interface Profile {
+  displayName: string;
+  avatar: string;
+  theme: ThemeName;
+  autoSave: boolean;
 }
 
 export interface DayStats {
   total: number;
   completed: number;
   left: number;
-  percentage: number;
-}
-
-export interface WeekStats {
-  total: number;
-  completed: number;
-  remaining: number;
   percentage: number;
 }

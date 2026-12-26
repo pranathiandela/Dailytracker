@@ -1,63 +1,60 @@
 # Daily & Weekly Habit Tracker
 
-A fully functional, responsive daily/weekly habit + task tracker built with
-React, TypeScript, and Vite. Data is saved automatically to your browser's
-`localStorage`, so it survives page refreshes and browser restarts.
+React + TypeScript + Vite, with Supabase (hosted Postgres) for accounts and data.
 
-## Features
+## Setup (about 10 minutes, once)
 
-- Seven daily task cards (Monday–Sunday) with add/edit/delete/complete tasks
-- Habit tracker with per-day checkboxes and progress bars
-- Weekly bar chart + overall progress donut (Recharts)
-- Weekly focus, reward, and affirmation fields
-- Week navigation (Previous / Today / Next), each week's data kept separately
-- 6 themes: Green, Pink, Black, Blue, Sand, Lavender
-- Export / Import your data as JSON, Reset to defaults
-- Print-friendly week view
-- Responsive layout: desktop grid, mobile horizontal-scroll day cards
+You need Node.js 20 or newer.
 
-## Getting started
+1. Create a free project at https://supabase.com.
+2. In the project, open **SQL Editor**, paste all of `supabase/schema.sql`, press **Run**.
+3. Copy `.env.example` to `.env`. From **Project Settings -> API Keys**, fill in the project URL
+   and the **publishable** key. Never put the secret / service_role key in this app.
+4. **Authentication -> URL Configuration**: set *Site URL* to `http://localhost:5173` and add
+   `http://localhost:5173` under *Redirect URLs*. Password reset links need this.
+5. For your own testing, you can turn off **Confirm email**
+   (Authentication -> Sign In / Providers -> Email). Turn it back on before others sign up.
+6. Run:
 
-```bash
-npm install
-npm run dev
-```
+       npm install
+       npm run dev
 
-Then open the URL Vite prints (usually `http://localhost:5173`).
+## Before other people use it
 
-To build a production bundle:
+**Email (required for "Forgot password").** Supabase's built-in email sender is for testing only:
+it sends only to members of your Supabase team, about 2 emails per hour. Add your own email
+provider (for example Resend, Brevo or Postmark) under **Authentication -> Emails -> SMTP Settings**.
 
-```bash
-npm run build
-npm run preview
-```
+**Hosting.** `npm run build` creates `dist/`. Deploy it to Vercel, Netlify or similar, set the two
+`VITE_...` variables there, and add your live address to Site URL and Redirect URLs.
 
-## Where your data lives
+## Moving data from the old version
 
-Everything is stored under the `daily-tracker-data` key in your browser's
-`localStorage`, scoped to whatever URL you're running the app on
-(`localhost:5173` in dev, or wherever you deploy it). Clearing your browser's
-site data for that URL will remove it — use **Settings → Export data** first
-if you want a backup, and **Settings → Import data** to restore it (or move
-it to another browser/device).
+In the old app: Settings -> Export data. In this app: Settings -> Import data.
+Import replaces everything in your account.
 
-## Project structure
+## How progress is calculated
 
-```
-src/
-  components/     UI components (Header, DayCard, HabitTracker, modals, ...)
-  context/        TrackerContext — global state + all actions
-  data/           Default demo data and theme definitions
-  hooks/          useLocalStorage, useWeek
-  types/          Shared TypeScript types
-  utils/          calculations.ts, dates.ts, storage.ts
-```
+- Tasks: completed tasks / all tasks.
+- Habits: ticked boxes / (7 x number of habits). A habit counts from the week you added it,
+  or any earlier week where you ticked it.
+- A week belongs to the month and year in which its Thursday falls.
+- Month and year add up all their weeks. Empty and future weeks are left out.
+- The current week counts while still in progress.
 
-## Notes
+## Good to know
 
-- The storage layer (`src/utils/storage.ts`) is a small abstraction around
-  `localStorage`. If you want to move to a backend (e.g. Supabase) later,
-  this is the only file that needs to change — everything else calls
-  `loadTrackerData()` / `saveTrackerData()` without knowing how they work.
-- Corrupted or missing `localStorage` data is handled gracefully — the app
-  falls back to fresh demo data instead of crashing.
+- New accounts start with sample data in the current week.
+  Settings -> Delete all data and start empty removes it.
+- With auto-save off, changes are kept only after pressing **Save**.
+- If the same week is edited on two devices at once, the last save wins. Reload to see
+  changes made elsewhere.
+- Internet is required; there is no offline mode.
+
+## Layout
+
+    supabase/schema.sql    tables, per-user security, import/reset function
+    src/auth/              sign in, sign up, forgot and reset password
+    src/context/           app state and saving
+    src/lib/               Supabase client and database calls
+    src/components/        tracker, dashboard, profile, settings

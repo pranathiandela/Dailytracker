@@ -1,260 +1,222 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import type { Habit, ThemeName, TrackerStorage, WeekData } from "../types/tracker";
-import { buildDefaultStorage, makeWeek } from "../data/defaults";
-import { loadTrackerData, saveTrackerData, clearAllTrackerData } from "../utils/storage";
-import { usePersistedState } from "../hooks/useLocalStorage";
-import { addDays, getMonday, toISO } from "../utils/dates";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import type { Profile, ThemeName, TrackerData, WeekData } from "../types/tracker";
+import { buildSampleData, makeWeek } from "../data/defaults";
+import * as db from "../lib/db";
+import { currentWeekKey as thisWeek, getMonday, shiftWeek, toISO } from "../utils/dates";
+import { parseImport } from "../utils/importData";
+import { newId } from "../utils/ids";
 
-let uidCounter = 1000;
-function nextId(prefix: string): string {
-  uidCounter += 1;
-  return `${prefix}${uidCounter}`;
-}
+export type SaveStatus = "saved" | "unsaved" | "saving" | "error";
 
-interface TrackerContextValue {
-  data: TrackerStorage;
-  currentWeekKey: string;
-  currentWeek: WeekData;
-  habits: Habit[];
-  theme: ThemeName;
-  autoSave: boolean;
+function useTrackerState(userId: string, email: string) {
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [data, setData] = useState<TrackerData>({ habits: [], weeks: {} });
+  const [loadError, setLoadError] = useState("");
+  const [status, setStatus] = useState<SaveStatus>("saved");
+  const [revision, setRevision] = useState(0);
+  const [weekKey, setWeekKey] = useState(thisWeek);
 
-  setTheme: (theme: ThemeName) => void;
-  setAutoSave: (value: boolean) => void;
+  // Refs hold the latest values so saving never works from stale data.
+  const dataRef = useRef(data);
+  const dirty = useRef({ weeks: new Set<string>(), habits: false, deleted: new Set<string>() });
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
-  goToMonday: (date: Date) => void;
-  prevWeek: () => void;
-  nextWeek: () => void;
-  goToday: () => void;
-
-  setWeeklyFocus: (value: string) => void;
-  setReward: (value: string) => void;
-  setAffirmation: (value: string) => void;
-  clearCurrentWeek: () => void;
-
-  toggleTask: (dayId: string, taskId: string) => void;
-  addTask: (dayId: string, title: string) => void;
-  updateTask: (dayId: string, taskId: string, title: string) => void;
-  deleteTask: (dayId: string, taskId: string) => void;
-
-  toggleHabit: (habitId: string, dayIndex: number) => void;
-  addHabit: (name: string) => void;
-  updateHabit: (habitId: string, name: string) => void;
-  deleteHabit: (habitId: string) => void;
-
-  exportData: () => void;
-  importData: (file: File) => Promise<void>;
-  resetAllData: () => void;
-
-  saveNow: () => void;
-}
-
-const TrackerContext = createContext<TrackerContextValue | null>(null);
-
-export function TrackerProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = usePersistedState<TrackerStorage>(loadTrackerData, saveTrackerData);
-  const [currentWeekKey, setCurrentWeekKey] = useState<string>(() => {
-    const keys = Object.keys(data.weeks);
-    return keys.length > 0 ? keys.sort().reverse()[0] : toISO(getMonday(new Date()));
-  });
-
-  const currentWeek = useMemo<WeekData>(() => {
-    return data.weeks[currentWeekKey] ?? makeWeek(currentWeekKey);
-  }, [data.weeks, currentWeekKey]);
-
-  const mondayDate = useMemo(() => getMonday(new Date(currentWeekKey)), [currentWeekKey]);
-
-  const updateWeek = useCallback(
-    (mutator: (week: WeekData) => WeekData) => {
-      setData((prev) => {
-        const week = prev.weeks[currentWeekKey] ?? makeWeek(currentWeekKey);
-        return { ...prev, weeks: { ...prev.weeks, [currentWeekKey]: mutator(week) } };
-      });
-    },
-    [currentWeekKey, setData]
-  );
-
-  /* ---------------- theme & settings ---------------- */
-  const setTheme = useCallback((theme: ThemeName) => setData((prev) => ({ ...prev, theme })), [setData]);
-  const setAutoSave = useCallback((value: boolean) => setData((prev) => ({ ...prev, autoSave: value })), [setData]);
-
-  /* ---------------- week navigation ---------------- */
-  const goToMonday = useCallback((date: Date) => setCurrentWeekKey(toISO(getMonday(date))), []);
-  const prevWeek = useCallback(() => goToMonday(addDays(mondayDate, -7)), [goToMonday, mondayDate]);
-  const nextWeek = useCallback(() => goToMonday(addDays(mondayDate, 7)), [goToMonday, mondayDate]);
-  const goToday = useCallback(() => goToMonday(new Date()), [goToMonday]);
-
-  /* ---------------- weekly controls ---------------- */
-  const setWeeklyFocus = useCallback((value: string) => updateWeek((w) => ({ ...w, weeklyFocus: value })), [updateWeek]);
-  const setReward = useCallback((value: string) => updateWeek((w) => ({ ...w, reward: value })), [updateWeek]);
-  const setAffirmation = useCallback((value: string) => updateWeek((w) => ({ ...w, affirmation: value })), [updateWeek]);
-
-  const clearCurrentWeek = useCallback(() => {
-    updateWeek((w) => ({
-      ...w,
-      days: w.days.map((d) => ({ ...d, tasks: d.tasks.map((t) => ({ ...t, completed: false })) })),
-      habitCompletion: Object.fromEntries(
-        Object.keys(w.habitCompletion).map((k) => [k, [false, false, false, false, false, false, false]])
-      ),
-    }));
-  }, [updateWeek]);
-
-  /* ---------------- tasks ---------------- */
-  const toggleTask = useCallback(
-    (dayId: string, taskId: string) =>
-      updateWeek((w) => ({
-        ...w,
-        days: w.days.map((d) =>
-          d.id !== dayId ? d : { ...d, tasks: d.tasks.map((t) => (t.id === taskId ? { ...t, completed: !t.completed } : t)) }
-        ),
-      })),
-    [updateWeek]
-  );
-
-  const addTask = useCallback(
-    (dayId: string, title: string) =>
-      updateWeek((w) => ({
-        ...w,
-        days: w.days.map((d) => (d.id !== dayId ? d : { ...d, tasks: [...d.tasks, { id: nextId("t"), title, completed: false }] })),
-      })),
-    [updateWeek]
-  );
-
-  const updateTask = useCallback(
-    (dayId: string, taskId: string, title: string) =>
-      updateWeek((w) => ({
-        ...w,
-        days: w.days.map((d) =>
-          d.id !== dayId ? d : { ...d, tasks: d.tasks.map((t) => (t.id === taskId ? { ...t, title } : t)) }
-        ),
-      })),
-    [updateWeek]
-  );
-
-  const deleteTask = useCallback(
-    (dayId: string, taskId: string) =>
-      updateWeek((w) => ({
-        ...w,
-        days: w.days.map((d) => (d.id !== dayId ? d : { ...d, tasks: d.tasks.filter((t) => t.id !== taskId) })),
-      })),
-    [updateWeek]
-  );
-
-  /* ---------------- habits ---------------- */
-  const toggleHabit = useCallback(
-    (habitId: string, dayIndex: number) =>
-      updateWeek((w) => {
-        const current = w.habitCompletion[habitId] ?? [false, false, false, false, false, false, false];
-        const updated = current.map((v, i) => (i === dayIndex ? !v : v));
-        return { ...w, habitCompletion: { ...w.habitCompletion, [habitId]: updated } };
-      }),
-    [updateWeek]
-  );
-
-  const addHabit = useCallback(
-    (name: string) => setData((prev) => ({ ...prev, habits: [...prev.habits, { id: nextId("h"), name }] })),
-    [setData]
-  );
-
-  const updateHabit = useCallback(
-    (habitId: string, name: string) =>
-      setData((prev) => ({ ...prev, habits: prev.habits.map((h) => (h.id === habitId ? { ...h, name } : h)) })),
-    [setData]
-  );
-
-  const deleteHabit = useCallback(
-    (habitId: string) =>
-      setData((prev) => {
-        const weeks: TrackerStorage["weeks"] = {};
-        for (const [key, week] of Object.entries(prev.weeks)) {
-          const habitCompletion = { ...week.habitCompletion };
-          delete habitCompletion[habitId];
-          weeks[key] = { ...week, habitCompletion };
-        }
-        return { ...prev, habits: prev.habits.filter((h) => h.id !== habitId), weeks };
-      }),
-    [setData]
-  );
-
-  /* ---------------- settings: export / import / reset ---------------- */
-  const exportData = useCallback(() => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "daily-tracker-data.json";
-    a.click();
-    URL.revokeObjectURL(url);
-  }, [data]);
-
-  const importData = useCallback(
-    (file: File) =>
-      new Promise<void>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          try {
-            const parsed = JSON.parse(String(reader.result));
-            if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.habits) || typeof parsed.weeks !== "object") {
-              throw new Error("Invalid file shape");
-            }
-            setData(parsed as TrackerStorage);
-            resolve();
-          } catch (err) {
-            reject(err);
-          }
-        };
-        reader.onerror = () => reject(reader.error);
-        reader.readAsText(file);
-      }),
-    [setData]
-  );
-
-  const resetAllData = useCallback(() => {
-    clearAllTrackerData();
-    const fresh = buildDefaultStorage();
-    setData(fresh);
-    setCurrentWeekKey(Object.keys(fresh.weeks)[0]);
-  }, [setData]);
-
-  const saveNow = useCallback(() => {
-    saveTrackerData(data);
-  }, [data]);
-
-  const value: TrackerContextValue = {
-    data,
-    currentWeekKey,
-    currentWeek,
-    habits: data.habits,
-    theme: data.theme,
-    autoSave: data.autoSave,
-    setTheme,
-    setAutoSave,
-    goToMonday,
-    prevWeek,
-    nextWeek,
-    goToday,
-    setWeeklyFocus,
-    setReward,
-    setAffirmation,
-    clearCurrentWeek,
-    toggleTask,
-    addTask,
-    updateTask,
-    deleteTask,
-    toggleHabit,
-    addHabit,
-    updateHabit,
-    deleteHabit,
-    exportData,
-    importData,
-    resetAllData,
-    saveNow,
+  const isDirty = () => dirty.current.weeks.size > 0 || dirty.current.habits || dirty.current.deleted.size > 0;
+  const replaceState = (next: TrackerData) => {
+    dataRef.current = next;
+    setData(next);
   };
 
+  const load = useCallback(async () => {
+    setLoadError("");
+    try {
+      let p = await db.loadProfile(userId);
+      if (!p.seeded) {
+        await db.replaceAll(buildSampleData(thisWeek()), true);
+        p = await db.loadProfile(userId);
+      }
+      replaceState(await db.loadData(userId));
+      setProfile(p);
+    } catch (e) {
+      setLoadError((e as Error).message);
+    }
+  }, [userId]);
+  useEffect(() => void load(), [load]);
+
+  /** Writes all pending changes. Calls are queued so two saves never overlap. */
+  const flush = useCallback((): Promise<boolean> => {
+    const run = queue.current.then(async () => {
+      if (!isDirty()) return true;
+      const pending = dirty.current;
+      dirty.current = { weeks: new Set(), habits: false, deleted: new Set() };
+      setStatus("saving");
+      try {
+        await db.saveChanges(userId, dataRef.current, [...pending.weeks], pending.habits, [...pending.deleted]);
+        setStatus(isDirty() ? "unsaved" : "saved");
+        return true;
+      } catch (e) {
+        console.error("Save failed:", e);
+        pending.weeks.forEach((k) => dirty.current.weeks.add(k));
+        pending.deleted.forEach((k) => dirty.current.deleted.add(k));
+        dirty.current.habits ||= pending.habits;
+        setStatus("error");
+        return false;
+      }
+    });
+    queue.current = run;
+    return run;
+  }, [userId]);
+
+  const autoSave = profile?.autoSave ?? true;
+
+  useEffect(() => {
+    if (!autoSave || !isDirty()) return;
+    const t = window.setTimeout(flush, 600);
+    return () => window.clearTimeout(t);
+  }, [revision, autoSave, flush]);
+
+  useEffect(() => {
+    if (!autoSave || status !== "error") return;
+    const t = window.setTimeout(flush, 5000); // retry, e.g. after going offline
+    return () => window.clearTimeout(t);
+  }, [status, autoSave, flush]);
+
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (isDirty()) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    const hide = () => {
+      if (document.visibilityState === "hidden" && autoSave) void flush();
+    };
+    window.addEventListener("beforeunload", warn);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [autoSave, flush]);
+
+  const changed = () => {
+    setStatus("unsaved");
+    setRevision((r) => r + 1);
+  };
+
+  const updateWeek = (mutate: (w: WeekData) => WeekData) => {
+    const prev = dataRef.current;
+    const week = prev.weeks[weekKey] ?? makeWeek(weekKey);
+    replaceState({ ...prev, weeks: { ...prev.weeks, [weekKey]: mutate(week) } });
+    dirty.current.weeks.add(weekKey);
+    changed();
+  };
+  const updateDay = (day: number, mutate: (tasks: WeekData["tasks"][number]) => WeekData["tasks"][number]) =>
+    updateWeek((w) => ({ ...w, tasks: w.tasks.map((list, i) => (i === day ? mutate(list) : list)) }));
+
+  const updateHabits = (habits: TrackerData["habits"]) => {
+    replaceState({ ...dataRef.current, habits });
+    dirty.current.habits = true;
+    changed();
+  };
+
+  const updateProfile = async (patch: Partial<Profile>) => {
+    setProfile((p) => (p ? { ...p, ...patch } : p));
+    await db.saveProfile(userId, patch);
+  };
+
+  /** Atomically swaps everything stored for this user (reset, start empty, import). */
+  const replaceEverything = async (next: TrackerData) => {
+    await queue.current;
+    await db.replaceAll(next);
+    dirty.current = { weeks: new Set(), habits: false, deleted: new Set() };
+    replaceState(await db.loadData(userId));
+    setStatus("saved");
+    setWeekKey(thisWeek());
+  };
+
+  return {
+    email,
+    profile,
+    loadError,
+    reload: load,
+    habits: data.habits,
+    weeks: data.weeks,
+    weekKey,
+    currentWeek: data.weeks[weekKey] ?? makeWeek(weekKey),
+    status,
+    hasUnsaved: isDirty,
+    saveNow: flush,
+    updateProfile,
+
+    goToDate: (date: Date) => setWeekKey(toISO(getMonday(date))),
+    goToWeek: setWeekKey,
+    prevWeek: () => setWeekKey((k) => shiftWeek(k, -1)),
+    nextWeek: () => setWeekKey((k) => shiftWeek(k, 1)),
+    goToday: () => setWeekKey(thisWeek()),
+
+    setWeekField: (field: "weeklyFocus" | "reward" | "affirmation", value: string) => updateWeek((w) => ({ ...w, [field]: value })),
+    clearCurrentWeek: () =>
+      updateWeek((w) => ({
+        ...w,
+        tasks: w.tasks.map((list) => list.map((t) => ({ ...t, completed: false }))),
+        habitCompletion: {},
+      })),
+
+    addTask: (day: number, title: string) => updateDay(day, (l) => [...l, { id: newId(), title: title.slice(0, 500), completed: false }]),
+    toggleTask: (day: number, id: string) => updateDay(day, (l) => l.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t))),
+    updateTask: (day: number, id: string, title: string) =>
+      updateDay(day, (l) => l.map((t) => (t.id === id ? { ...t, title: title.slice(0, 500) } : t))),
+    deleteTask: (day: number, id: string) => updateDay(day, (l) => l.filter((t) => t.id !== id)),
+
+    toggleHabit: (id: string, day: number) =>
+      updateWeek((w) => {
+        const ticks = w.habitCompletion[id] ?? Array(7).fill(false);
+        return { ...w, habitCompletion: { ...w.habitCompletion, [id]: ticks.map((v, i) => (i === day ? !v : v)) } };
+      }),
+    addHabit: (name: string) =>
+      updateHabits([...dataRef.current.habits, { id: newId(), name: name.slice(0, 200), startWeek: thisWeek() }]),
+    updateHabit: (id: string, name: string) =>
+      updateHabits(dataRef.current.habits.map((h) => (h.id === id ? { ...h, name: name.slice(0, 200) } : h))),
+    deleteHabit: (id: string) => {
+      const weeks = { ...dataRef.current.weeks };
+      for (const [key, week] of Object.entries(weeks)) {
+        if (!(id in week.habitCompletion)) continue;
+        const habitCompletion = { ...week.habitCompletion };
+        delete habitCompletion[id];
+        weeks[key] = { ...week, habitCompletion };
+        dirty.current.weeks.add(key);
+      }
+      dirty.current.deleted.add(id);
+      replaceState({ habits: dataRef.current.habits.filter((h) => h.id !== id), weeks });
+      changed();
+    },
+
+    exportData: () => {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(dataRef.current, null, 2)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "daily-tracker-data.json";
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    readImport: async (file: File) => parseImport(await file.text()),
+    replaceEverything,
+    resetToSample: () => replaceEverything(buildSampleData(thisWeek())),
+    startEmpty: () => replaceEverything({ habits: [], weeks: {} }),
+    setTheme: (theme: ThemeName) => void updateProfile({ theme }).catch(console.error),
+  };
+}
+
+type Tracker = ReturnType<typeof useTrackerState>;
+const TrackerContext = createContext<Tracker | null>(null);
+
+export function TrackerProvider({ userId, email, children }: { userId: string; email: string; children: ReactNode }) {
+  const value = useTrackerState(userId, email);
   return <TrackerContext.Provider value={value}>{children}</TrackerContext.Provider>;
 }
 
-export function useTracker(): TrackerContextValue {
+export function useTracker(): Tracker {
   const ctx = useContext(TrackerContext);
   if (!ctx) throw new Error("useTracker must be used within a TrackerProvider");
   return ctx;

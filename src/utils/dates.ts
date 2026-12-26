@@ -1,40 +1,23 @@
 import { addDays as fnsAddDays, format, parse, startOfWeek } from "date-fns";
 
-export const DAY_NAMES = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
-] as const;
+export const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+export const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** ISO key used for storage & state, e.g. "2026-08-24" (always a Monday) */
-export function toISO(date: Date): string {
-  return format(date, "yyyy-MM-dd");
+export const toISO = (date: Date): string => format(date, "yyyy-MM-dd");
+export const toDisplay = (date: Date): string => format(date, "dd.MM.yyyy");
+/** Parses as LOCAL time. Never use new Date("yyyy-mm-dd"): that is UTC and shifts the day. */
+export const parseISO = (iso: string): Date => parse(iso, "yyyy-MM-dd", new Date());
+export const getMonday = (date: Date): Date => startOfWeek(date, { weekStartsOn: 1 });
+export const addDays = (date: Date, amount: number): Date => fnsAddDays(date, amount);
+export const shiftWeek = (key: string, weeks: number): string => toISO(addDays(parseISO(key), weeks * 7));
+export const currentWeekKey = (): string => toISO(getMonday(new Date()));
+
+/** A week belongs to the month (and year) in which its Thursday falls. */
+export function weekMonth(key: string): { year: number; month: number } {
+  const thursday = addDays(parseISO(key), 3);
+  return { year: thursday.getFullYear(), month: thursday.getMonth() };
 }
 
-/** Human display format used across the UI, e.g. "22.12.2025" */
-export function toDisplay(date: Date): string {
-  return format(date, "dd.MM.yyyy");
-}
-
-export function parseISO(iso: string): Date {
-  return parse(iso, "yyyy-MM-dd", new Date());
-}
-
-/** Monday of the week containing `date`, with time zeroed out */
-export function getMonday(date: Date): Date {
-  return startOfWeek(date, { weekStartsOn: 1 });
-}
-
-export function addDays(date: Date, amount: number): Date {
-  return fnsAddDays(date, amount);
-}
-
-/** Builds the 7 display dates (Mon..Sun) for a given Monday ISO key */
-export function weekDisplayDates(mondayKey: string): string[] {
-  const monday = parseISO(mondayKey);
-  return DAY_NAMES.map((_, i) => toDisplay(addDays(monday, i)));
+export function weekRange(key: string): string {
+  return `${toDisplay(parseISO(key))} – ${toDisplay(addDays(parseISO(key), 6))}`;
 }

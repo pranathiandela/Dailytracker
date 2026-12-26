@@ -1,6 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { ThemeTokens } from "../types/tracker";
+
+/** Open dialogs, so Esc closes only the one on top. */
+const openModals: symbol[] = [];
 
 export function ModalShell({
   title,
@@ -13,6 +16,23 @@ export function ModalShell({
   children: ReactNode;
   theme: ThemeTokens;
 }) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const id = Symbol();
+    openModals.push(id);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || openModals[openModals.length - 1] !== id) return;
+      e.stopImmediatePropagation();
+      close.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      openModals.splice(openModals.indexOf(id), 1);
+    };
+  }, []);
+
   return (
     <div
       className="fixed inset-0 flex items-center justify-center p-4 no-print"

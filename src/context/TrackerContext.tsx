@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Profile, ThemeName, TrackerData, WeekData } from "../types/tracker";
-import { buildSampleData, makeWeek } from "../data/defaults";
+import { makeWeek } from "../data/defaults";
 import * as db from "../lib/db";
 import { currentWeekKey as thisWeek, getMonday, shiftWeek, toISO } from "../utils/dates";
 import { parseImport } from "../utils/importData";
@@ -31,10 +31,6 @@ function useTrackerState(userId: string, email: string) {
     setLoadError("");
     try {
       let p = await db.loadProfile(userId);
-      if (!p.seeded) {
-        await db.replaceAll(buildSampleData(thisWeek()), true);
-        p = await db.loadProfile(userId);
-      }
       replaceState(await db.loadData(userId));
       setProfile(p);
     } catch (e) {
@@ -202,7 +198,6 @@ function useTrackerState(userId: string, email: string) {
     },
     readImport: async (file: File) => parseImport(await file.text()),
     replaceEverything,
-    resetToSample: () => replaceEverything(buildSampleData(thisWeek())),
     startEmpty: () => replaceEverything({ habits: [], weeks: {} }),
     setTheme: (theme: ThemeName) => void updateProfile({ theme }).catch(console.error),
   };

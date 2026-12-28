@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Download, Printer, RotateCcw, Upload } from "lucide-react";
+import { Download, Printer, Upload } from "lucide-react";
 import { ModalShell, ConfirmModal } from "./Modals";
 import { THEMES } from "../data/defaults";
 import { useTracker } from "../context/TrackerContext";
@@ -96,14 +96,6 @@ export function SettingsPanel({ theme, onClose }: { theme: ThemeTokens; onClose:
           style={{ border: `1px solid ${theme.border}`, color: theme.text }}
         >
           <Printer size={14} /> Print week
-        </button>
-        <button
-          disabled={busy}
-          onClick={() => setPending({ title: "Restore sample data", label: "Reset everything", message: "This deletes every week, habit and task in your account and restores the sample data. This can't be undone.", run: tracker.resetToSample })}
-          className="flex items-center justify-center gap-1 px-3 py-2 rounded-md text-xs font-medium"
-          style={{ border: "1px solid #e0b4b4", color: "#c0392b" }}
-        >
-          <RotateCcw size={14} /> Reset to sample
         </button>
         <button
           disabled={busy}
